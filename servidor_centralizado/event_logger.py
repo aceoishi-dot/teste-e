@@ -4,11 +4,9 @@ import threading
 # Cria uma trava global para o arquivo de logs
 log_lock = threading.Lock()
 
-
 def salvar_multa(sensor, velocidade):
-    """Salva a infração no arquivo de log de forma thread-safe (segura para concorrência)."""
+    """Salva a infração no arquivo de log de forma segura para concorrência."""
 
-    # Transforma a velocidade em float caso ela venha como string do JSON
     vel_float = float(velocidade)
 
     # O bloco 'with log_lock' garante que se outra thread tentar entrar aqui,
@@ -22,4 +20,4 @@ def salvar_multa(sensor, velocidade):
                     f"vel={vel_float:.2f}\n"
                 )
         except IOError as e:
-            print(f"❌ Erro de Input/Output ao salvar log de multa: {e}")
+            print(f"Erro de Input/Output ao salvar log de multa: {e}")

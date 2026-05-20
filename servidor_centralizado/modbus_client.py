@@ -67,7 +67,7 @@ class ModbusClient:
         resposta = self.ser.read(tamanho_resposta)
         
         if len(resposta) < tamanho_resposta:
-            print("⚠️ Erro: Timeout ou resposta incompleta da ESP32.")
+            print("Erro: Timeout ou resposta incompleta da ESP32.")
             return None
             
         # Validação simples do CRC da resposta (opcional, mas altamente recomendável para a nota)
@@ -107,7 +107,7 @@ class ModbusClient:
             frame.append((val >> 8) & 0xFF)
             frame.append(val & 0xFF)
             
-        # 3. 🔥 O REQUISITO CRÍTICO: Injeta os 6 dígitos da matrícula antes do CRC
+        # 3.Injeta os 6 dígitos da matrícula antes do CRC
         for digito in self.matricula:
             frame.append(int(digito))
             

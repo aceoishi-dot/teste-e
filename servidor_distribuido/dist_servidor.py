@@ -3,8 +3,6 @@ import signal
 import sys
 import threading
 import time
-
-# Supondo que você use RPi.GPIO ou gpiozero (o enunciado cita ambas)
 from gpio_controller import TrafficSignalController
 from traffic_loop import TrafficLoop
 from speed_sensor import SpeedSensor
@@ -12,11 +10,9 @@ from tcp_client import TCPClient
 
 running = True
 
-
 def carregar_config(path):
     with open(path) as f:
         return json.load(f)
-
 
 def main():
     global running
@@ -27,13 +23,11 @@ def main():
     controller = TrafficSignalController(cfg)
     loop = TrafficLoop(controller)
 
-    # TCPClient com lógica interna de reconexão automática (Requisito Geral 4)
     tcp = TCPClient(cfg["central_host"], cfg["central_port"])
     tcp.start_connection_thread()
 
-    # Callback de infração instantânea (Push TCP)
-    def ao_detectar_infracao(sensor_id, velocidade):
-        if velocidade > 60.0:  # Limite do enunciado
+    def detectar_infracao(sensor_id, velocidade):
+        if velocidade > 60.0:
             dados_infracao = {
                 "cruzamento": cfg["cruzamento_id"],
                 "sensor_id": sensor_id,
@@ -42,7 +36,7 @@ def main():
             }
             tcp.enviar_mensagem(
                 "INFRAÇÃO", dados_infracao
-            )  # Avisa o Central imediatamente
+            )
 
     # Instancia sensores registrando as interrupções de borda (Requisito 1.0 ponto)
     # A distância interna considerada deve ser d = 2 metros
@@ -50,13 +44,13 @@ def main():
         sensor_id=cfg["sensor1_id"],
         pin_a=cfg["gpio_s1_a"],
         pin_b=cfg["gpio_s1_b"],
-        callback=ao_detectar_infracao,
+        callback=detectar_infracao,
     )
     sensor2 = SpeedSensor(
         sensor_id=cfg["sensor2_id"],
         pin_a=cfg["gpio_s2_a"],
         pin_b=cfg["gpio_s2_b"],
-        callback=ao_detectar_infracao,
+        callback=detectar_infracao,
     )
 
     # Configura os botões de pedestre com Debounce (Requisito 0,5 ponto)
@@ -102,7 +96,7 @@ def main():
         global running
         running = False
         print("\nDesligando Servidor Distribuído...")
-        controller.desligar()  # Garante semáforos apagados/seguros
+        controller.desligar()
         sys.exit(0)
 
     signal.signal(signal.SIGINT, shutdown)
@@ -110,7 +104,6 @@ def main():
 
     while running:
         time.sleep(1)
-
 
 if __name__ == "__main__":
     main()
