@@ -18,17 +18,23 @@ def main():
 
     def ao_detectar_emergencia(intersection_id, signal_group):
         if intersection_id is None:
-            # encerramento — volta ao normal
+            # Emergência encerrada — volta ao ciclo normal em todos os cruzamentos
             server.enviar_comando("emergency_end", {})
         else:
+            # intersection_id=0 significa ambos os cruzamentos (via principal atravessa os dois)
             server.enviar_comando("emergency", {
                 "intersection_id": intersection_id,
                 "signal_group":    signal_group,
             })
 
+    def ao_detectar_modo_noturno(status: bool):
+        # Acionado pelo EmergencyMonitor ao ler night_mode (offset 10) do MODBUS 0x20
+        server.set_modo_noturno(status)
+
     monitor = EmergencyMonitor(
         porta_serial=porta_serial,
         on_emergencia=ao_detectar_emergencia,
+        on_modo_noturno=ao_detectar_modo_noturno,
     )
     monitor.iniciar()
 

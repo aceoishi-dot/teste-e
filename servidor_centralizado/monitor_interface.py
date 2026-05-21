@@ -2,6 +2,18 @@ import threading
 import time
 from datetime import datetime
 
+# Tabela de estados dos semáforos (§3.1 Tabela 2)
+ESTADOS_SEMAFORO = {
+    0: "Amarelo  | Amarelo   | Ped OFF  | Ped OFF",
+    1: "Verde    | Vermelho  | Ped VERM | Ped VERDE",
+    2: "Amarelo  | Vermelho  | Ped VERM | Ped VERM",
+    3: "Amarelo  | Vermelho  | Ped VERM | Ped OFF",
+    4: "Vermelho | Vermelho  | Ped VERM | Ped VERM",
+    5: "Vermelho | Verde     | Ped VERDE| Ped VERM",
+    6: "Vermelho | Amarelo   | Ped VERM | Ped VERM",
+    7: "Vermelho | Amarelo   | Ped OFF  | Ped VERM",
+}
+
 
 class MonitorInterface:
 
@@ -36,6 +48,7 @@ class MonitorInterface:
             "║ 3 - Modo noturno ON                  ║\n"
             "║ 4 - Modo noturno OFF                 ║\n"
             "║ 5 - Modo emergência manual           ║\n"
+            "║ 6 - Controle manual de semáforo      ║\n"
             "║ 0 - Sair                             ║\n"
             "╚══════════════════════════════════════╝\n"
             "> "
@@ -54,6 +67,8 @@ class MonitorInterface:
             print("☀️  Modo noturno desativado.")
         elif op == "5":
             self._emergencia_manual()
+        elif op == "6":
+            self._controle_semaforo()
         elif op == "0":
             self._running = False
         else:
@@ -67,22 +82,25 @@ class MonitorInterface:
             print("Nenhum dado recebido ainda.")
             return
 
-        print(f"\n{'─'*50}")
-        print(f"{'CRUZAMENTO':<12} {'SENSOR':<10} {'VEÍCULOS':<10} {'V. MÉDIA':>10}")
-        print(f"{'─'*50}")
+        print(f"\n{'─'*62}")
+        print(f"{'CRUZAMENTO':<12} {'SENSOR':<12} {'TOTAL':>7} {'FLUXO':>12} {'V. MÉDIA':>10}")
+        print(f"{'─'*62}")
 
         for cruzamento, msg in sorted(dados.items()):
             c = msg.get("cruzamento", cruzamento)
-            # fluxo por sensor
             for i in (1, 2):
-                contagem = msg.get(f"sensor{i}_contagem", 0)
-                v_media  = msg.get(f"sensor{i}_v_media",  0.0)
-                sensor   = msg.get(f"sensor{i}_id", f"sensor_{i}")
-                print(f"{str(c):<12} {str(sensor):<10} {contagem:<10} {v_media:>9.1f} km/h")
+                sensor    = msg.get(f"sensor{i}_id",        f"sensor_{i}")
+                contagem  = msg.get(f"sensor{i}_contagem",  0)
+                v_media   = msg.get(f"sensor{i}_v_media",   0.0)
+                fluxo_min = msg.get(f"sensor{i}_fluxo_min", 0.0)
+                print(
+                    f"{str(c):<12} {str(sensor):<12} "
+                    f"{contagem:>7} "
+                    f"{fluxo_min:>9.1f} c/m "
+                    f"{v_media:>7.1f} km/h"
+                )
 
-        print(f"{'─'*50}")
-
-        # multas
+        print(f"{'─'*62}")
         total = self._contar_multas()
         print(f"Total de multas registradas: {total}")
 
@@ -119,5 +137,45 @@ class MonitorInterface:
                 "signal_group":    signal_group,
             })
             print("🚨 Emergência manual enviada.")
+        except ValueError:
+            print("Valor inválido.")
+
+    def _controle_semaforo(self):
+        """Sub-menu de controle manual do estado dos semáforos (§5.2 item 7)."""
+        print(
+            "\n┌─────────────────────────────────────────────────────┐\n"
+            "│           CONTROLE MANUAL DE SEMÁFORO               │\n"
+            "├──────┬──────────────────────────────────────────────┤\n"
+            "│ Cód  │ Via Principal | Via Cruzamento               │\n"
+            "├──────┼──────────────────────────────────────────────┤\n"
+            "│  0   │ Amarelo       | Amarelo   (noturno/pisca)    │\n"
+            "│  1   │ Verde         | Vermelho  (fluxo principal)  │\n"
+            "│  2   │ Amarelo       | Vermelho  (transição)        │\n"
+            "│  3   │ Amarelo       | Vermelho                     │\n"
+            "│  4   │ Vermelho      | Vermelho  (todos fechados)   │\n"
+            "│  5   │ Vermelho      | Verde     (fluxo cruzamento) │\n"
+            "│  6   │ Vermelho      | Amarelo   (transição)        │\n"
+            "│  7   │ Vermelho      | Amarelo                      │\n"
+            "└──────┴──────────────────────────────────────────────┘"
+        )
+        try:
+            print("Cruzamento (1, 2 ou 0 para ambos): ", end="")
+            cruzamento_id = int(input())
+            if cruzamento_id not in (0, 1, 2):
+                print("Cruzamento inválido. Use 0, 1 ou 2.")
+                return
+
+            print("Estado do semáforo (0-7): ", end="")
+            estado = int(input())
+            if estado not in range(8):
+                print("Estado inválido. Use um valor entre 0 e 7.")
+                return
+
+            self.server.set_semaforo(cruzamento_id, estado)
+
+            alvo = f"cruzamento {cruzamento_id}" if cruzamento_id != 0 else "ambos os cruzamentos"
+            print(f"🔧 Estado {estado} enviado para {alvo}.")
+            print(f"   ({ESTADOS_SEMAFORO[estado]})")
+
         except ValueError:
             print("Valor inválido.")

@@ -6,6 +6,7 @@ MATRICULA = [0, 4, 4, 1, 2, 8]
 
 SLAVE_ESTADO = 0x20
 INTERVALO    = 0.3  # segundos entre leituras (§4.3 sugere 200-500ms)
+QTD_REGS     = 11   # offsets 0-10, incluindo night_mode (§4.3 atualizado)
 
 
 class EmergencyMonitor:
@@ -16,10 +17,10 @@ class EmergencyMonitor:
             baudrate=baudrate,
             matricula=MATRICULA
         )
-        self.on_emergencia   = on_emergencia    # callback(intersection_id, signal_group)
+        self.on_emergencia   = on_emergencia    # callback(intersection_id, signal_group) | (None, None)
         self.on_modo_noturno = on_modo_noturno  # callback(status: bool)
 
-        self._emergencia_ativa  = False
+        self._emergencia_ativa   = False
         self._modo_noturno_ativo = False
         self._running = False
         self._thread  = None
@@ -39,7 +40,7 @@ class EmergencyMonitor:
                 regs = self.modbus.read_holding_registers(
                     slave=SLAVE_ESTADO,
                     offset=0,
-                    quantity=10
+                    quantity=QTD_REGS
                 )
                 if regs:
                     self._processar(regs)
@@ -48,24 +49,46 @@ class EmergencyMonitor:
             time.sleep(INTERVALO)
 
     def _processar(self, regs):
-        active          = regs[0]
-        road            = regs[1]
-        intersection_id = regs[3]
-        signal_group    = regs[5]
+        active          = regs[0]   # 0=sem emergência, 1=em curso
+        road            = regs[1]   # 0=nenhuma, 1=principal, 2=auxiliar
+        intersection_id = regs[3]   # 0=ambos, 1=cruzamento 1, 2=cruzamento 2
+        signal_group    = regs[5]   # 1=sinal principal, 2=sinal auxiliar
+        timed_out       = regs[6]   # 1=emergência não atendida a tempo
+        unattended      = regs[7]   # total acumulado de não atendidas
+        night_mode      = regs[10]  # 0=Dia, 1=Noite (§4.3 offset 10)
 
-        # Modo noturno — bit de road==0 e active==0 indica dia;
-        # o widget publica night_mode separado, mas o enunciado manda ler 0x20
-        # Aqui tratamos emergência e deixamos night_mode via TCP como está
-        
-        # Emergência
+        # ── Modo Noturno ───────────────────────────────────────────────────────
+        if night_mode == 1 and not self._modo_noturno_ativo:
+            self._modo_noturno_ativo = True
+            print("🌙 Modo noturno detectado via MODBUS.")
+            if self.on_modo_noturno:
+                self.on_modo_noturno(True)
+
+        elif night_mode == 0 and self._modo_noturno_ativo:
+            self._modo_noturno_ativo = False
+            print("☀️  Modo diurno detectado via MODBUS.")
+            if self.on_modo_noturno:
+                self.on_modo_noturno(False)
+
+        # ── Emergência não atendida ────────────────────────────────────────────
+        if timed_out:
+            print(f"⏰ Emergência não atendida a tempo! Total acumulado: {unattended}")
+
+        # ── Emergência iniciada ────────────────────────────────────────────────
         if active == 1 and not self._emergencia_ativa:
             self._emergencia_ativa = True
-            print(f"🚨 Emergência detectada! intersection_id={intersection_id} signal_group={signal_group}")
+            print(
+                f"🚨 Emergência detectada! "
+                f"intersection_id={intersection_id} "
+                f"signal_group={signal_group} "
+                f"road={road}"
+            )
             if self.on_emergencia:
                 self.on_emergencia(intersection_id, signal_group)
 
+        # ── Emergência encerrada ───────────────────────────────────────────────
         elif active == 0 and self._emergencia_ativa:
             self._emergencia_ativa = False
             print("✅ Emergência encerrada. Retomando ciclo normal.")
             if self.on_emergencia:
-                self.on_emergencia(None, None)  # sinaliza encerramento
+                self.on_emergencia(None, None)

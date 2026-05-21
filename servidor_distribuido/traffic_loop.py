@@ -28,12 +28,15 @@ class TrafficLoop:
 
     def set_emergency(self, enabled, signal_group=1):
         self.emergency_mode = enabled
-        self.signal_group_emergencia = signal_group
+        if enabled:
+            self.signal_group_emergencia = signal_group
 
-    def set_modo_emergencia(self, pista_afetada):
-        """Converte o identificador de pista para o grupo de sinal numérico."""
-        grupo = 2 if pista_afetada in ("auxiliar", "travessia", 2) else 1
-        self.set_emergency(True, grupo)
+    def set_modo_emergencia(self, signal_group: int):
+        """Ativa o modo de emergência para o grupo de sinal indicado (1=principal, 2=auxiliar)."""
+        if signal_group not in (1, 2):
+            print(f"⚠️ signal_group inválido: {signal_group}. Usando 1 (principal).")
+            signal_group = 1
+        self.set_emergency(True, signal_group)
 
     # ── Botões de pedestre ────────────────────────────────────────────────────
 

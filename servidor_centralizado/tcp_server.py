@@ -4,6 +4,10 @@ import json
 import time
 from event_logger import salvar_multa
 from state_manager import salvar_estado, carregar_estado
+from shared.protocol import (
+    MSG_SPEEDING, MSG_TRAFFIC,
+    MSG_NIGHT_MODE, MSG_EMERGENCY, MSG_EMERGENCY_END, MSG_SET_SEMAFORO,
+)
 
 class TCPServer:
 
@@ -91,12 +95,21 @@ class TCPServer:
 
     def set_modo_noturno(self, status: bool):
         self.modo_noturno = status
-        self.enviar_comando("night_mode", {"status": status})
+        self.enviar_comando(MSG_NIGHT_MODE, {"status": status})
         self._persistir()
+
+    def set_semaforo(self, cruzamento_id: int, estado: int):
+        """Força um estado de semáforo (0-7) em um cruzamento específico.
+        cruzamento_id=0 aplica a ambos os cruzamentos.
+        """
+        self.enviar_comando(MSG_SET_SEMAFORO, {
+            "cruzamento_id": cruzamento_id,
+            "estado":        estado,
+        })
 
     def set_emergencia(self, pista_afetada):
         self.emergencia_ativa = True
-        self.enviar_comando("emergency", {"pista_afetada": pista_afetada})
+        self.enviar_comando(MSG_EMERGENCY, {"pista_afetada": pista_afetada})
         self._persistir()
 
     def _persistir(self):
@@ -108,7 +121,7 @@ class TCPServer:
         print(f"📥 Mensagem recebida: {msg}")
         msg_type = msg.get("type")
 
-        if msg_type in ("speeding", "INFRAÇÃO"):
+        if msg_type in (MSG_SPEEDING, "INFRAÇÃO"):
             sensor    = msg.get("sensor") or msg.get("sensor_id")
             speed     = msg.get("speed") or msg.get("velocidade_kmh") or msg.get("value")
             cruzamento = msg.get("cruzamento", "?")
@@ -124,12 +137,12 @@ class TCPServer:
 
             salvar_multa(cruzamento, sensor, speed, slave, placa, confianca)
 
-        elif msg_type in ("traffic", "TELEMETRIA", "traffic_report"):
+        elif msg_type in (MSG_TRAFFIC, "traffic", "TELEMETRIA"):
             cruzamento = msg.get("cruzamento", "?")
             with self.lock:
                 self.dados_cruzamentos[cruzamento] = msg
             self._persistir()
 
-        elif msg_type == "emergency_end":
+        elif msg_type == MSG_EMERGENCY_END:
             self.emergencia_ativa = False
             self._persistir()

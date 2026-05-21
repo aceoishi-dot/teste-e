@@ -7,6 +7,10 @@ from gpio_controller import TrafficSignalController
 from traffic_loop import TrafficLoop
 from speed_sensor import SpeedSensor
 from tcp_client import TCPClient
+from shared.protocol import (
+    MSG_SPEEDING, MSG_TRAFFIC,
+    MSG_NIGHT_MODE, MSG_EMERGENCY, MSG_EMERGENCY_END, MSG_SET_SEMAFORO,
+)
 
 running = True
 
@@ -29,7 +33,7 @@ def main():
 
     def ao_detectar_infracao(sensor_id, velocidade):
         if velocidade > 60.0:
-            tcp.enviar_mensagem("speeding", {
+            tcp.enviar_mensagem(MSG_SPEEDING, {
                 "cruzamento": cfg["cruzamento_id"],
                 "sensor":     sensor_id,
                 "speed":      round(velocidade, 2),
@@ -62,12 +66,16 @@ def main():
     def relatorio_periodico():
         while running:
             time.sleep(2.0)
-            tcp.enviar_mensagem("traffic_report", {
-                "cruzamento":       cfg["cruzamento_id"],
-                "sensor1_contagem": sensor1.get_contagem(),
-                "sensor2_contagem": sensor2.get_contagem(),
-                "sensor1_v_media":  sensor1.get_velocidade_media(),
-                "sensor2_v_media":  sensor2.get_velocidade_media(),
+            tcp.enviar_mensagem(MSG_TRAFFIC, {
+                "cruzamento":        cfg["cruzamento_id"],
+                "sensor1_id":        cfg["sensor1_id"],
+                "sensor2_id":        cfg["sensor2_id"],
+                "sensor1_contagem":  sensor1.get_contagem(),
+                "sensor2_contagem":  sensor2.get_contagem(),
+                "sensor1_v_media":   sensor1.get_velocidade_media(),
+                "sensor2_v_media":   sensor2.get_velocidade_media(),
+                "sensor1_fluxo_min": sensor1.get_fluxo_por_min(),
+                "sensor2_fluxo_min": sensor2.get_fluxo_por_min(),
             })
 
     threading.Thread(target=relatorio_periodico, daemon=True).start()
@@ -77,12 +85,18 @@ def main():
             comando = tcp.ler_comando()
             if comando:
                 tipo = comando.get("type")          # chave correta
-                if tipo == "emergency":
+                if tipo == MSG_EMERGENCY:
                     loop.set_modo_emergencia(comando.get("signal_group", 1))
-                elif tipo == "emergency_end":
+                elif tipo == MSG_EMERGENCY_END:
                     loop.set_emergency(False)
-                elif tipo == "night_mode":
+                elif tipo == MSG_NIGHT_MODE:
                     loop.set_modo_noturno(comando.get("status", False))
+                elif tipo == MSG_SET_SEMAFORO:
+                    alvo = comando.get("cruzamento_id", 0)
+                    if alvo == 0 or alvo == cfg["cruzamento_id"]:
+                        estado = comando.get("estado", 4)
+                        controller.set_estado(estado)
+                        print(f"🔧 Semáforo forçado para estado {estado} pelo operador.")
             else:
                 time.sleep(0.1)
 
