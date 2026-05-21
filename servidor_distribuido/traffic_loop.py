@@ -1,5 +1,5 @@
 import time
-from constants import (
+from shared.constants import (
     T_AMARELO,
     T_VERDE_PRINCIPAL_MIN, T_VERDE_PRINCIPAL_MAX,
     T_VERDE_CRUZAMENTO_MIN, T_VERDE_CRUZAMENTO_MAX,

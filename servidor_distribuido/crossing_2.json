@@ -1,0 +1,21 @@
+{
+  "cruzamento_id": 2,
+
+  "gpio_bit0": 24,
+  "gpio_bit1": 8,
+  "gpio_bit2": 7,
+
+  "btn_principal": 25,
+  "btn_travessia": 22,
+
+  "sensor1_id": "sensor_3",
+  "gpio_s1_a": 11,
+  "gpio_s1_b": 0,
+
+  "sensor2_id": "sensor_4",
+  "gpio_s2_a": 5,
+  "gpio_s2_b": 6,
+
+  "central_host": "127.0.0.1",
+  "central_port": 5000
+}

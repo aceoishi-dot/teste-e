@@ -1,6 +1,7 @@
 import socket
 import threading
 import json
+import time
 from event_logger import salvar_multa
 
 
@@ -9,13 +10,17 @@ class TCPServer:
     def __init__(self, host="0.0.0.0", port=5000, camera_controller=None):
         self.host = host
         self.port = port
-        self.camera = camera_controller  # injetado pelo central_server.py (opcional)
+        self.camera = camera_controller
 
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
         self.dados_cruzamentos = {}
         self.lock = threading.Lock()
+
+        # Mantém referência de todos os sockets conectados para broadcast
+        self._clientes = []
+        self._clientes_lock = threading.Lock()
 
     def run(self):
         self.server.bind((self.host, self.port))
@@ -25,6 +30,8 @@ class TCPServer:
         while True:
             conn, addr = self.server.accept()
             print(f"🔌 Novo cruzamento conectado: {addr}")
+            with self._clientes_lock:
+                self._clientes.append(conn)
             threading.Thread(
                 target=self._handle_client,
                 args=(conn, addr),
@@ -49,21 +56,45 @@ class TCPServer:
         except (ConnectionResetError, BrokenPipeError):
             print(f"⚠️ Conexão perdida com {addr}")
         finally:
+            with self._clientes_lock:
+                if conn in self._clientes:
+                    self._clientes.remove(conn)
             conn.close()
             print(f"🔌 Conexão encerrada: {addr}")
 
+    def enviar_comando(self, tipo, dados=None):
+        """Envia um comando para todos os cruzamentos conectados."""
+        payload = {"type": tipo}
+        if dados:
+            payload.update(dados)
+        raw = (json.dumps(payload) + "\n").encode("utf-8")
+
+        with self._clientes_lock:
+            mortos = []
+            for conn in self._clientes:
+                try:
+                    conn.sendall(raw)
+                except Exception as e:
+                    print(f"⚠️ Falha ao enviar comando para cliente: {e}")
+                    mortos.append(conn)
+            for conn in mortos:
+                self._clientes.remove(conn)
+
+    def set_modo_noturno(self, status: bool):
+        self.enviar_comando("night_mode", {"status": status})
+
+    def set_emergencia(self, pista_afetada):
+        self.enviar_comando("emergency", {"pista_afetada": pista_afetada})
+
     def processar(self, msg):
         print(f"📥 Mensagem recebida: {msg}")
-
         msg_type = msg.get("type")
 
         if msg_type in ("speeding", "INFRAÇÃO"):
             sensor = msg.get("sensor") or msg.get("sensor_id")
             speed  = msg.get("speed")  or msg.get("velocidade_kmh") or msg.get("value")
-
             print(f"⚠️ Infração! Sensor: {sensor} | Velocidade: {speed} km/h")
             salvar_multa(sensor, speed)
-
             if self.camera:
                 self.camera.disparar()
 
