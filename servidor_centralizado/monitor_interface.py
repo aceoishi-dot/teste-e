@@ -1,6 +1,6 @@
 import threading
-import time
 from datetime import datetime
+from shared.protocol import MSG_EMERGENCY, MSG_EMERGENCY_END, MSG_NIGHT_MODE, MSG_SET_SEMAFORO
 
 # Tabela de estados dos semáforos (§3.1 Tabela 2)
 ESTADOS_SEMAFORO = {
@@ -39,6 +39,7 @@ class MonitorInterface:
                 break
 
     def _menu(self):
+        emergencia_label = "  [ATIVA]" if self.server.emergencia_ativa else ""
         return (
             "\n╔══════════════════════════════════════╗\n"
             "║     CENTRAL DE MONITORAMENTO         ║\n"
@@ -47,8 +48,9 @@ class MonitorInterface:
             "║ 2 - Exibir log de multas             ║\n"
             "║ 3 - Modo noturno ON                  ║\n"
             "║ 4 - Modo noturno OFF                 ║\n"
-            "║ 5 - Modo emergência manual           ║\n"
-            "║ 6 - Controle manual de semáforo      ║\n"
+           f"║ 5 - Modo emergência manual{emergencia_label:<11}║\n"
+            "║ 6 - Encerrar emergência manual       ║\n"
+            "║ 7 - Controle manual de semáforo      ║\n"
             "║ 0 - Sair                             ║\n"
             "╚══════════════════════════════════════╝\n"
             "> "
@@ -68,6 +70,8 @@ class MonitorInterface:
         elif op == "5":
             self._emergencia_manual()
         elif op == "6":
+            self._encerrar_emergencia()
+        elif op == "7":
             self._controle_semaforo()
         elif op == "0":
             self._running = False
@@ -112,7 +116,7 @@ class MonitorInterface:
                 print("Nenhuma multa registrada.")
                 return
             print(f"\n{'─'*80}")
-            for linha in linhas[-20:]:  # últimas 20
+            for linha in linhas[-20:]:
                 print(linha.strip())
             print(f"{'─'*80}")
             print(f"Total: {len(linhas)} multa(s).")
@@ -132,16 +136,26 @@ class MonitorInterface:
             intersection_id = int(input())
             print("Signal group (1=principal, 2=auxiliar): ", end="")
             signal_group = int(input())
-            self.server.enviar_comando("emergency", {
+            self.server.enviar_comando(MSG_EMERGENCY, {
                 "intersection_id": intersection_id,
                 "signal_group":    signal_group,
             })
+            self.server.emergencia_ativa = True
+            self.server._persistir()
             print("🚨 Emergência manual enviada.")
         except ValueError:
             print("Valor inválido.")
 
+    def _encerrar_emergencia(self):
+        if not self.server.emergencia_ativa:
+            print("ℹ️  Nenhuma emergência ativa no momento.")
+            return
+        self.server.enviar_comando(MSG_EMERGENCY_END, {})
+        self.server.emergencia_ativa = False
+        self.server._persistir()
+        print("✅ Emergência encerrada. Cruzamentos retomam ciclo normal.")
+
     def _controle_semaforo(self):
-        """Sub-menu de controle manual do estado dos semáforos (§5.2 item 7)."""
         print(
             "\n┌─────────────────────────────────────────────────────┐\n"
             "│           CONTROLE MANUAL DE SEMÁFORO               │\n"

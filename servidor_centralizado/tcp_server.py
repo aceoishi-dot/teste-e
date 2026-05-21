@@ -22,7 +22,6 @@ class TCPServer:
         self.dados_cruzamentos = {}
         self.lock = threading.Lock()
 
-        # Mantém referência de todos os sockets conectados para broadcast
         self._clientes = []
         self._clientes_lock = threading.Lock()
         self.modo_noturno     = False
@@ -99,9 +98,6 @@ class TCPServer:
         self._persistir()
 
     def set_semaforo(self, cruzamento_id: int, estado: int):
-        """Força um estado de semáforo (0-7) em um cruzamento específico.
-        cruzamento_id=0 aplica a ambos os cruzamentos.
-        """
         self.enviar_comando(MSG_SET_SEMAFORO, {
             "cruzamento_id": cruzamento_id,
             "estado":        estado,
@@ -122,8 +118,8 @@ class TCPServer:
         msg_type = msg.get("type")
 
         if msg_type in (MSG_SPEEDING, "INFRAÇÃO"):
-            sensor    = msg.get("sensor") or msg.get("sensor_id")
-            speed     = msg.get("speed") or msg.get("velocidade_kmh") or msg.get("value")
+            sensor     = msg.get("sensor") or msg.get("sensor_id")
+            speed      = msg.get("speed") or msg.get("velocidade_kmh") or msg.get("value")
             cruzamento = msg.get("cruzamento", "?")
             print(f"⚠️ Infração! Sensor: {sensor} | Velocidade: {speed} km/h")
 
@@ -144,5 +140,8 @@ class TCPServer:
             self._persistir()
 
         elif msg_type == MSG_EMERGENCY_END:
+            # Atualiza estado interno e propaga o encerramento a todos os distribuídos
             self.emergencia_ativa = False
             self._persistir()
+            self.enviar_comando(MSG_EMERGENCY_END, {})
+            print("Emergência encerrada — broadcast enviado aos cruzamentos.")
