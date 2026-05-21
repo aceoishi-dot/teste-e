@@ -77,10 +77,12 @@ def main():
             comando = tcp.ler_comando()
             if comando:
                 tipo = comando.get("type")          # chave correta
-                if tipo == "night_mode":
+                if tipo == "emergency":
+                    loop.set_modo_emergencia(comando.get("signal_group", 1))
+                elif tipo == "emergency_end":
+                    loop.set_emergency(False)
+                elif tipo == "night_mode":
                     loop.set_modo_noturno(comando.get("status", False))
-                elif tipo == "emergency":
-                    loop.set_modo_emergencia(comando.get("pista_afetada", 1))
             else:
                 time.sleep(0.1)
 

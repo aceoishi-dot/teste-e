@@ -3,7 +3,7 @@ import threading
 import json
 import time
 from event_logger import salvar_multa
-
+from state_manager import salvar_estado, carregar_estado
 
 class TCPServer:
 
@@ -21,6 +21,15 @@ class TCPServer:
         # Mantém referência de todos os sockets conectados para broadcast
         self._clientes = []
         self._clientes_lock = threading.Lock()
+        self.modo_noturno     = False
+        self.emergencia_ativa = False
+
+        estado = carregar_estado()
+        if estado:
+            self.dados_cruzamentos = estado.get("dados_cruzamentos", {})
+            self.modo_noturno      = estado.get("modo_noturno", False)
+            self.emergencia_ativa  = estado.get("emergencia_ativa", False)
+            print(f"♻️  Estado restaurado: noturno={self.modo_noturno} emergencia={self.emergencia_ativa}")
 
     def run(self):
         self.server.bind((self.host, self.port))
@@ -81,24 +90,46 @@ class TCPServer:
                 self._clientes.remove(conn)
 
     def set_modo_noturno(self, status: bool):
+        self.modo_noturno = status
         self.enviar_comando("night_mode", {"status": status})
+        self._persistir()
 
     def set_emergencia(self, pista_afetada):
+        self.emergencia_ativa = True
         self.enviar_comando("emergency", {"pista_afetada": pista_afetada})
+        self._persistir()
+
+    def _persistir(self):
+        with self.lock:
+            dados = dict(self.dados_cruzamentos)
+        salvar_estado(dados, self.modo_noturno, self.emergencia_ativa)
 
     def processar(self, msg):
         print(f"📥 Mensagem recebida: {msg}")
         msg_type = msg.get("type")
 
         if msg_type in ("speeding", "INFRAÇÃO"):
-            sensor = msg.get("sensor") or msg.get("sensor_id")
-            speed  = msg.get("speed")  or msg.get("velocidade_kmh") or msg.get("value")
+            sensor    = msg.get("sensor") or msg.get("sensor_id")
+            speed     = msg.get("speed") or msg.get("velocidade_kmh") or msg.get("value")
+            cruzamento = msg.get("cruzamento", "?")
             print(f"⚠️ Infração! Sensor: {sensor} | Velocidade: {speed} km/h")
-            salvar_multa(sensor, speed)
+
+            resultado = None
             if self.camera:
-                self.camera.disparar()
+                resultado = self.camera.disparar(sensor)
+
+            placa     = resultado["placa"]     if resultado else "DESCONHECIDA"
+            confianca = resultado["confianca"] if resultado else 0
+            slave     = resultado["slave"]     if resultado else 0
+
+            salvar_multa(cruzamento, sensor, speed, slave, placa, confianca)
 
         elif msg_type in ("traffic", "TELEMETRIA", "traffic_report"):
             cruzamento = msg.get("cruzamento", "?")
             with self.lock:
                 self.dados_cruzamentos[cruzamento] = msg
+            self._persistir()
+
+        elif msg_type == "emergency_end":
+            self.emergencia_ativa = False
+            self._persistir()
