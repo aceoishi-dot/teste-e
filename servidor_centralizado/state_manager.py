@@ -29,7 +29,13 @@ def carregar_estado():
     with _lock:
         try:
             with open(ARQUIVO_ESTADO, "r", encoding="utf-8") as f:
-                return json.load(f)
+                estado = json.load(f)
+            # JSON serializa chaves int como str — restaura o tipo original
+            dados_raw = estado.get("dados_cruzamentos", {})
+            estado["dados_cruzamentos"] = {
+                int(k): v for k, v in dados_raw.items()
+            }
+            return estado
         except (IOError, json.JSONDecodeError) as e:
             print(f"⚠️ Erro ao carregar estado: {e}")
             return {}

@@ -68,6 +68,7 @@ def main():
             time.sleep(2.0)
             tcp.enviar_mensagem(MSG_TRAFFIC, {
                 "cruzamento":        cfg["cruzamento_id"],
+                # IDs incluídos para que o monitor os exiba corretamente
                 "sensor1_id":        cfg["sensor1_id"],
                 "sensor2_id":        cfg["sensor2_id"],
                 "sensor1_contagem":  sensor1.get_contagem(),
@@ -84,9 +85,12 @@ def main():
         while running:
             comando = tcp.ler_comando()
             if comando:
-                tipo = comando.get("type")          # chave correta
+                tipo = comando.get("type")
                 if tipo == MSG_EMERGENCY:
-                    loop.set_modo_emergencia(comando.get("signal_group", 1))
+                    # Filtra pelo cruzamento_id: 0 = todos, senão verifica se é este
+                    alvo = comando.get("intersection_id", 0)
+                    if alvo == 0 or alvo == cfg["cruzamento_id"]:
+                        loop.set_modo_emergencia(comando.get("signal_group", 1))
                 elif tipo == MSG_EMERGENCY_END:
                     loop.set_emergency(False)
                 elif tipo == MSG_NIGHT_MODE:
