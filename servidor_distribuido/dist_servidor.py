@@ -3,6 +3,13 @@ import signal
 import sys
 import threading
 import time
+import sys
+import os
+
+raiz_do_projeto = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if raiz_do_projeto not in sys.path:
+    sys.path.append(raiz_do_projeto)
+
 from gpio_controller import TrafficSignalController
 from traffic_loop import TrafficLoop
 from speed_sensor import SpeedSensor

@@ -2,6 +2,13 @@ import socket
 import threading
 import json
 import time
+import sys
+import os
+
+raiz_do_projeto = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if raiz_do_projeto not in sys.path:
+    sys.path.append(raiz_do_projeto)
+
 from event_logger import salvar_multa
 from state_manager import salvar_estado, carregar_estado
 from shared.protocol import (

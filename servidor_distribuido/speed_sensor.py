@@ -24,20 +24,25 @@ class SpeedSensor:
         self.sensor_b.when_pressed = self.detectou_b
 
     def detectou_a(self):
-        self.tempo_inicio = time.monotonic()
+        if self.tempo_inicio is None:
+            self.tempo_inicio = time.monotonic()
 
     def detectou_b(self):
         if self.tempo_inicio is None:
             return
 
         delta = time.monotonic() - self.tempo_inicio
-        velocidade = (self.distancia / delta) * 3.6
+        
+        if delta < 0.010:  # ignora pulsos com menos de 10ms (ruído)
+            self.tempo_inicio = None
+            return
 
+        velocidade = (self.distancia / delta) * 3.6
+        self.tempo_inicio = None  # reseta ANTES de qualquer outra coisa
+        
         self.contagem += 1
         self.soma_velocidades += velocidade
-
         self.callback(self.sensor_id, velocidade)
-        self.tempo_inicio = None
 
     def get_contagem(self):
         return self.contagem

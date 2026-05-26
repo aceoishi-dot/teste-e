@@ -5,21 +5,16 @@ from modbus_client import ModbusClient
 MATRICULA = [0, 4, 4, 1, 2, 8]
 
 SLAVE_ESTADO = 0x20
-INTERVALO    = 0.3  # segundos entre leituras (§4.3 sugere 200-500ms)
-QTD_REGS     = 11   # offsets 0-10, incluindo night_mode (§4.3 atualizado)
+INTERVALO    = 0.3   # segundos entre leituras (§4.3 sugere 200-500ms)
+QTD_REGS     = 11    # offsets 0-10, incluindo night_mode (§4.3)
 
 
 class EmergencyMonitor:
 
-    def __init__(self, porta_serial, baudrate=115200, on_emergencia=None, on_modo_noturno=None):
-        self.modbus = ModbusClient(
-            porta=porta_serial,
-            baudrate=baudrate,
-            matricula=MATRICULA
-        )
-        self.on_emergencia   = on_emergencia    # callback(intersection_id, signal_group) | (None, None)
-        self.on_modo_noturno = on_modo_noturno  # callback(status: bool)
-
+    def __init__(self, modbus_client, on_emergencia=None, on_modo_noturno=None):
+        self.modbus = modbus_client
+        self.on_emergencia   = on_emergencia
+        self.on_modo_noturno = on_modo_noturno
         self._emergencia_ativa   = False
         self._modo_noturno_ativo = False
         self._running = False
@@ -40,12 +35,16 @@ class EmergencyMonitor:
                 regs = self.modbus.read_holding_registers(
                     slave=SLAVE_ESTADO,
                     offset=0,
-                    quantity=QTD_REGS
+                    quantity=QTD_REGS,
                 )
                 if regs:
                     self._processar(regs)
+                else:
+                    print("[DEBUG 0x20] sem resposta")
             except Exception as e:
-                print(f"⚠️ Erro ao ler 0x20: {e}")
+                import traceback
+                print(f"⚠️ Erro no loop 0x20: {e}")
+                traceback.print_exc()
             time.sleep(INTERVALO)
 
     def _processar(self, regs):
@@ -55,7 +54,7 @@ class EmergencyMonitor:
         signal_group    = regs[5]   # 1=sinal principal, 2=sinal auxiliar
         timed_out       = regs[6]   # 1=emergência não atendida a tempo
         unattended      = regs[7]   # total acumulado de não atendidas
-        night_mode      = regs[10]  # 0=Dia, 1=Noite (§4.3 offset 10)
+        night_mode      = regs[10]  # 0=Dia, 1=Noite
 
         # ── Modo Noturno ───────────────────────────────────────────────────────
         if night_mode == 1 and not self._modo_noturno_ativo:

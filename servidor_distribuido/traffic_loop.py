@@ -1,4 +1,11 @@
 import time
+import sys
+import os
+
+raiz_do_projeto = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if raiz_do_projeto not in sys.path:
+    sys.path.append(raiz_do_projeto)
+
 from shared.constants import (
     T_AMARELO,
     T_VERDE_PRINCIPAL_MIN, T_VERDE_PRINCIPAL_MAX,

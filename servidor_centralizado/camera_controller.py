@@ -25,12 +25,8 @@ CAMERA_SLAVE = {
 
 class CameraController:
 
-    def __init__(self, porta_serial, baudrate=115200):
-        self.modbus = ModbusClient(
-            porta=porta_serial,
-            baudrate=baudrate,
-            matricula=MATRICULA
-        )
+    def __init__(self,  modbus_client):
+        self.modbus = modbus_client
 
     def disparar(self, sensor_id, timeout=2.0):
         """

@@ -1,5 +1,12 @@
 import threading
 from datetime import datetime
+import sys
+import os
+
+raiz_do_projeto = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if raiz_do_projeto not in sys.path:
+    sys.path.append(raiz_do_projeto)
+
 from shared.protocol import MSG_EMERGENCY, MSG_EMERGENCY_END, MSG_NIGHT_MODE, MSG_SET_SEMAFORO
 
 # Tabela de estados dos semáforos (§3.1 Tabela 2)
