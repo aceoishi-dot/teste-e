@@ -39,6 +39,7 @@ def main():
     tcp.start_connection_thread()
 
     def ao_detectar_infracao(sensor_id, velocidade):
+        print(f"[SENSOR] {sensor_id} | {velocidade:.2f} km/h")
         if velocidade > 60.0:
             tcp.enviar_mensagem(MSG_SPEEDING, {
                 "cruzamento": cfg["cruzamento_id"],
@@ -51,14 +52,14 @@ def main():
         sensor_id=cfg["sensor1_id"],
         pin_a=cfg["gpio_s1_a"],
         pin_b=cfg["gpio_s1_b"],
-        distancia=2.0,
+        distancia=2.9,
         callback=ao_detectar_infracao,
     )
     sensor2 = SpeedSensor(
         sensor_id=cfg["sensor2_id"],
         pin_a=cfg["gpio_s2_a"],
         pin_b=cfg["gpio_s2_b"],
-        distancia=2.0,
+        distancia=2.9,
         callback=ao_detectar_infracao,
     )
 

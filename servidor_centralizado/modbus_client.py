@@ -3,7 +3,7 @@ import time
 import threading
 
 # Slaves que usam little-endian para offset e quantity (quirk da ESP32 da rasp43)
-_SLAVES_LITTLE_ENDIAN = {0x20}
+_SLAVES_LITTLE_ENDIAN = {0x11, 0x12, 0x13, 0x14, 0x20}
 
 
 class ModbusClient:
@@ -111,7 +111,7 @@ class ModbusClient:
     def _escrever(self, frame: bytes) -> bool:
         """Envia bytes pela serial; retorna False e invalida a conexão em caso de erro."""
         try:
-            print(f"[TX] {frame.hex(' ')}")
+#            print(f"[TX] {frame.hex(' ')}")
             self._ser.write(frame)
             return True
         except (serial.SerialException, OSError) as e:
@@ -122,7 +122,7 @@ class ModbusClient:
     def _ler(self, n: int) -> bytes | None:
         try:
             dados = self._ser.read(n)
-            print(f"[DEBUG] Esperado: {n} bytes | Recebido: {len(dados)} bytes | Raw: {dados.hex(' ')}")
+#            print(f"[DEBUG] Esperado: {n} bytes | Recebido: {len(dados)} bytes | Raw: {dados.hex(' ')}")
             if len(dados) < n:
                 print(f"⚠️ Timeout/resposta incompleta")
                 return None
@@ -201,15 +201,18 @@ class ModbusClient:
             quantity   = len(values)
             byte_count = quantity * 2
 
+            le = slave in _SLAVES_LITTLE_ENDIAN
+            off_hi, off_lo = self._encode_word(offset, le)
+            qty_hi, qty_lo = self._encode_word(quantity, le)
+
             frame = bytearray([
                 slave,
                 0x10,
-                (offset >> 8) & 0xFF,
-                offset & 0xFF,
-                (quantity >> 8) & 0xFF,
-                quantity & 0xFF,
+                off_hi, off_lo,
+                qty_hi, qty_lo,
                 byte_count,
             ])
+
             for val in values:
                 frame.append((val >> 8) & 0xFF)
                 frame.append(val & 0xFF)
@@ -217,16 +220,36 @@ class ModbusClient:
                 frame.append(int(digito))
             frame.extend(self._calcular_crc(frame))
 
+            self._ser.reset_input_buffer()
+
             if not self._escrever(bytes(frame)):
                 self._reconectar()
                 return False
 
-            # 6 bytes de confirmação + 2 CRC
-            tamanho_resposta = 6 + 2
-            resposta = self._ler(tamanho_resposta)
-            if resposta is None:
+            # lê primeiros 2 bytes
+            cabecalho = self._ler(2)
+
+            if cabecalho is None:
                 self._reconectar()
                 return False
+
+            # resposta de erro MODBUS
+            if cabecalho[1] & 0x80:
+                erro = self._ler(3)  # código + CRC
+                print(f"⚠️ Erro MODBUS write: {erro.hex(' ')}")
+                return False
+
+            # resposta normal:
+            # offset_hi offset_lo qty_hi qty_lo crc_lo crc_hi
+            resto = self._ler(6)
+
+            if resto is None:
+                self._reconectar()
+                return False
+
+            resposta = cabecalho + resto
+
+            print(f"[RX WRITE] {resposta.hex(' ')}")
 
             return True
 

@@ -121,7 +121,7 @@ class TCPServer:
         salvar_estado(dados, self.modo_noturno, self.emergencia_ativa)
 
     def processar(self, msg):
-        print(f"📥 Mensagem recebida: {msg}")
+#        print(f"📥 Mensagem recebida: {msg}")
         msg_type = msg.get("type")
 
         if msg_type in (MSG_SPEEDING, "INFRAÇÃO"):
